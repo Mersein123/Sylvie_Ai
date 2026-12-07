@@ -1,12 +1,14 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from typing import Optional
 from datetime import datetime
 from app.services.network.topology import TopologyService
+from app.core.security import require_roles
+from app.core.network_scope import validate_authorized_cidr
 
 router = APIRouter()
 topology_service = TopologyService()
 
-@router.post("/discover")
+@router.post("/discover", dependencies=[Depends(require_roles("admin", "operator"))])
 async def discover_topology(
     network_cidr: Optional[str] = None,
     deep_scan: bool = False,
@@ -19,6 +21,7 @@ async def discover_topology(
     - deep_scan: Scan approfondi (traceroute)
     """
     try:
+        network_cidr = validate_authorized_cidr(network_cidr)
         result = await topology_service.discover_topology(network_cidr, deep_scan)
         return result
     except Exception as e:

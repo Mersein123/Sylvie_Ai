@@ -15,7 +15,7 @@ class NetworkConfigCreate(BaseModel):
     ssh_password: Optional[str] = None
     ssh_port: int = 22
     
-    snmp_community: str = "public"
+    snmp_community: Optional[str] = None
     snmp_version: str = "2c"
     
     telnet_username: Optional[str] = None
@@ -101,7 +101,7 @@ class NetworkConfigResponse(BaseModel):
     dns_servers: List[str]
     ssh_username: Optional[str]
     ssh_port: int
-    snmp_community: str
+    snmp_community_set: bool
     snmp_version: str
     telnet_username: Optional[str]
     telnet_port: int

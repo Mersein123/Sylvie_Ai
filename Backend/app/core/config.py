@@ -18,8 +18,9 @@ class Settings(BaseSettings):
     # ═══════════════════════════════════════════════════════════
     
     API_V1_PREFIX: str = "/api/v1"
-    SECRET_KEY: SecretStr = SecretStr("your-secret-key-here")
+    SECRET_KEY: Optional[SecretStr] = None
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    CREDENTIALS_ENCRYPTION_KEY_FILE: str = "/run/secrets/credentials_encryption_key"
     
     ALLOWED_ORIGINS: List[str] = [
         "http://localhost:3000",
@@ -67,7 +68,7 @@ class Settings(BaseSettings):
     # ═══════════════════════════════════════════════════════════
     
     # Réseau à surveiller (CIDR) - À MODIFIER SELON VOTRE RÉSEAU
-    NETWORK_CIDR: str = "192.168.1.0/24"
+    NETWORK_CIDR: Optional[str] = None
     
     # Intervalle de monitoring (secondes)
     MONITORING_INTERVAL: int = 30
@@ -78,10 +79,7 @@ class Settings(BaseSettings):
     MAX_CONSECUTIVE_FAILURES: int = 3
     
     # Équipements à ignorer
-    IGNORE_IPS: List[str] = [
-        "192.168.1.1",
-        "192.168.1.254",
-    ]
+    IGNORE_IPS: List[str] = []
     
     # Ports courants à scanner
     COMMON_PORTS: List[int] = [
@@ -94,7 +92,7 @@ class Settings(BaseSettings):
     # ═══════════════════════════════════════════════════════════
     
     # SNMP
-    SNMP_COMMUNITY: str = "public"
+    SNMP_COMMUNITY: Optional[str] = None
     SNMP_VERSION: str = "2c"
     
     # SSH

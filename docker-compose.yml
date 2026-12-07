@@ -1,0 +1,127 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - app
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    environment:
+      APP_NAME: Sylvie AI
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the root .env file}
+      CREDENTIALS_ENCRYPTION_KEY_FILE: /run/secrets/credentials_encryption_key
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sylvie}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}@postgres:5432/${POSTGRES_DB:-sylvie_ai}
+      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-sylvie}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}@postgres:5432/${POSTGRES_DB:-sylvie_ai}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+      CHROMA_PERSIST_DIR: /app/data/chroma
+    volumes:
+      - chroma_data:/app/data/chroma
+      - backend_logs:/app/logs
+    secrets:
+      - credentials_encryption_key
+    cap_add:
+      - NET_RAW
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - app
+      - data
+
+  db-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    command: ["python", "init_network_config.py"]
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-sylvie}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}@postgres:5432/${POSTGRES_DB:-sylvie_ai}
+      CREDENTIALS_ENCRYPTION_KEY_FILE: /run/secrets/credentials_encryption_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+    secrets:
+      - credentials_encryption_key
+    networks:
+      - data
+
+  postgres:
+    image: postgres:16.16-alpine3.24
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sylvie}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}
+      POSTGRES_DB: ${POSTGRES_DB:-sylvie_ai}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - data
+
+  ollama:
+    image: ollama/ollama:0.40.21
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - app
+
+volumes:
+  postgres_data:
+  chroma_data:
+  backend_logs:
+  ollama_data:
+
+networks:
+  app:
+  data:
+    internal: true
+
+secrets:
+  credentials_encryption_key:
+    file: ./secrets/credentials_encryption_key

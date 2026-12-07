@@ -1,8 +1,10 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional
 from datetime import datetime
 from app.services.network.monitor import NetworkMonitor
 from app.services.network.discovery import NetworkDiscovery
+from app.core.security import require_roles
+from app.core.network_scope import validate_authorized_cidr
 
 router = APIRouter()
 
@@ -11,10 +13,11 @@ monitor = NetworkMonitor()
 discovery = NetworkDiscovery()
 monitoring_task = None
 
-@router.post("/start")
+@router.post("/start", dependencies=[Depends(require_roles("admin", "operator"))])
 async def start_monitoring(network_cidr: Optional[str] = None):
     """Démarre la surveillance continue du réseau"""
     global monitoring_task
+    network_cidr = validate_authorized_cidr(network_cidr)
     if monitoring_task and not monitoring_task.done():
         return {"status": "already_running", "message": "Le monitoring est déjà en cours"}
     
@@ -22,7 +25,7 @@ async def start_monitoring(network_cidr: Optional[str] = None):
     monitoring_task = asyncio.create_task(monitor.start_monitoring(network_cidr))
     return {"status": "started", "message": "Monitoring réseau démarré"}
 
-@router.post("/stop")
+@router.post("/stop", dependencies=[Depends(require_roles("admin", "operator"))])
 async def stop_monitoring():
     """Arrête la surveillance continue"""
     monitor.stop_monitoring()
@@ -33,15 +36,17 @@ async def get_monitoring_status():
     """Retourne le statut actuel du réseau"""
     return monitor.get_status()
 
-@router.post("/discover")
+@router.post("/discover", dependencies=[Depends(require_roles("admin", "operator"))])
 async def discover_network(network_cidr: Optional[str] = None):
     """Découvre le réseau une fois"""
+    network_cidr = validate_authorized_cidr(network_cidr)
     result = await discovery.discover_network(network_cidr)
     return result
 
-@router.post("/rediscover")
+@router.post("/rediscover", dependencies=[Depends(require_roles("admin", "operator"))])
 async def rediscover_network(network_cidr: Optional[str] = None):
     """Redécouvre le réseau et ajoute les nouveaux appareils"""
+    network_cidr = validate_authorized_cidr(network_cidr)
     result = await monitor.rediscover_network(network_cidr)
     return result
 

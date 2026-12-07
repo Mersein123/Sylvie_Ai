@@ -10,6 +10,7 @@ from app.core.database import AsyncSessionLocal
 from app.services.network.discovery import NetworkDiscovery
 from app.services.network.monitor import NetworkMonitor
 from app.services.network.topology import TopologyService
+from app.core.network_scope import validate_authorized_cidr
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ class NetworkConfigService:
                 ssh_username=config_data.get("ssh_username"),
                 ssh_password=config_data.get("ssh_password"),
                 ssh_port=config_data.get("ssh_port", 22),
-                snmp_community=config_data.get("snmp_community", "public"),
+                snmp_community=config_data.get("snmp_community"),
                 snmp_version=config_data.get("snmp_version", "2c"),
                 telnet_username=config_data.get("telnet_username"),
                 telnet_password=config_data.get("telnet_password"),
@@ -179,6 +180,7 @@ class NetworkConfigService:
             
             if not config:
                 return {"error": "Aucune configuration réseau active"}
+            config.network_cidr = validate_authorized_cidr(config.network_cidr)
             
             logger.info(f"🚀 Démarrage contrôle: {config.network_cidr}")
             

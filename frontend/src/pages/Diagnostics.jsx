@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { Activity, Wifi, Terminal, Globe, Search, Loader2 } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 
 const Diagnostics = () => {
+  const { user } = useAuth();
+  const canOperate = user?.role === 'admin' || user?.role === 'operator';
   const [target, setTarget] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -160,6 +163,7 @@ const Diagnostics = () => {
       </div>
 
       <div className="card">
+        {!canOperate && <p className="text-light-400 text-sm mb-4">Les diagnostics sont réservés aux rôles Opérateur et Administrateur.</p>}
         <div className="flex flex-wrap gap-2 mb-4">
           {tools.map((t) => {
             const Icon = t.icon;
@@ -167,6 +171,7 @@ const Diagnostics = () => {
               <button
                 key={t.id}
                 onClick={() => setTool(t.id)}
+                disabled={!canOperate}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-all ${
                   tool === t.id
                     ? 'bg-orange-500 text-white'
@@ -188,11 +193,12 @@ const Diagnostics = () => {
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && handleRun()}
+            disabled={!canOperate}
           />
           <button
             className="btn-primary flex items-center gap-2"
             onClick={handleRun}
-            disabled={loading || !target.trim()}
+            disabled={!canOperate || loading || !target.trim()}
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <Activity size={18} />}
             {loading ? 'En cours...' : 'Exécuter'}

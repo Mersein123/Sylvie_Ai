@@ -1,12 +1,15 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from typing import List, Optional
+import ipaddress
 
 from app.schemas.network_config import NetworkConfigCreate, NetworkConfigUpdate, NetworkConfigTest
 from app.services.network.config_service import NetworkConfigService
+from app.core.security import require_roles
+from app.core.network_scope import validate_authorized_cidr
 
 router = APIRouter()
 
-@router.post("/")
+@router.post("/", dependencies=[Depends(require_roles("admin"))])
 async def create_network_config(config: NetworkConfigCreate):
     """Crée une nouvelle configuration réseau"""
     async with NetworkConfigService() as service:
@@ -48,7 +51,7 @@ async def get_config(config_id: str):
             raise HTTPException(status_code=404, detail="Configuration non trouvée")
         return config.to_dict()
 
-@router.put("/{config_id}")
+@router.put("/{config_id}", dependencies=[Depends(require_roles("admin"))])
 async def update_config(config_id: str, config: NetworkConfigUpdate):
     """Met à jour une configuration"""
     async with NetworkConfigService() as service:
@@ -61,7 +64,7 @@ async def update_config(config_id: str, config: NetworkConfigUpdate):
             "config": result.to_dict()
         }
 
-@router.delete("/{config_id}")
+@router.delete("/{config_id}", dependencies=[Depends(require_roles("admin"))])
 async def delete_config(config_id: str):
     """Supprime une configuration"""
     async with NetworkConfigService() as service:
@@ -70,7 +73,7 @@ async def delete_config(config_id: str):
             raise HTTPException(status_code=404, detail="Configuration non trouvée")
         return {"status": "success", "message": "Configuration supprimée"}
 
-@router.post("/{config_id}/activate")
+@router.post("/{config_id}/activate", dependencies=[Depends(require_roles("admin"))])
 async def activate_config(config_id: str):
     """Active une configuration"""
     async with NetworkConfigService() as service:
@@ -83,18 +86,26 @@ async def activate_config(config_id: str):
             "config": result.to_dict()
         }
 
-@router.post("/start")
+@router.post("/start", dependencies=[Depends(require_roles("admin", "operator"))])
 async def start_network_control(config_id: Optional[str] = None):
     """Démarre le contrôle du réseau"""
     async with NetworkConfigService() as service:
         result = await service.start_network_control(config_id)
         return result
 
-@router.post("/test")
+@router.post("/test", dependencies=[Depends(require_roles("admin", "operator"))])
 async def test_network_connection(test: NetworkConfigTest):
     """Teste la connexion au réseau"""
+    network_cidr = validate_authorized_cidr(test.network_cidr)
+    if test.gateway:
+        gateway = ipaddress.ip_address(test.gateway)
+        if gateway not in ipaddress.ip_network(network_cidr, strict=False):
+            raise HTTPException(
+                status_code=422,
+                detail="La passerelle doit appartenir à la plage testée.",
+            )
     async with NetworkConfigService() as service:
-        result = await service.test_connection(test.network_cidr, test.gateway)
+        result = await service.test_connection(network_cidr, test.gateway)
         return result
 
 @router.get("/status/network")

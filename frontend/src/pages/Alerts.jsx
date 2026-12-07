@@ -4,18 +4,16 @@ import api from '../api/client';
 const Alerts = () => {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     const fetchAlerts = async () => {
       try {
         const response = await api.get('/api/v1/alerts/');
         setAlerts(response.data.alerts || []);
-      } catch (error) {
-        console.error('Erreur:', error);
-        setAlerts([
-          { id: 1, message: 'Switch Core 01 hors ligne', severity: 'critical' },
-          { id: 2, message: 'CPU élevée sur Firewall', severity: 'warning' }
-        ]);
+      } catch (requestError) {
+        console.error('Erreur:', requestError);
+        setError("Impossible de charger les alertes. Vérifiez la connexion à l'API.");
       } finally {
         setLoading(false);
       }
@@ -30,7 +28,9 @@ const Alerts = () => {
       <h1 className="text-2xl font-bold text-white">Alertes réseau</h1>
       <p className="text-light-400 mt-2">Gestion des alertes réseau</p>
       <div className="mt-4 space-y-3">
-        {alerts.length === 0 ? (
+        {error ? (
+          <p role="alert" className="text-red-400">{error}</p>
+        ) : alerts.length === 0 ? (
           <p className="text-light-400">Aucune alerte à afficher</p>
         ) : (
           alerts.map((alert, index) => (

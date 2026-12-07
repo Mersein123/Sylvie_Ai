@@ -5,8 +5,12 @@ import {
   Trash2, Edit, Plus, AlertCircle
 } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 
 const NetworkConfig = () => {
+  const { user } = useAuth();
+  const canEdit = user?.role === 'admin';
+  const canOperate = canEdit || user?.role === 'operator';
   const [configs, setConfigs] = useState([]);
   const [activeConfig, setActiveConfig] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -19,13 +23,13 @@ const NetworkConfig = () => {
 
   const [formData, setFormData] = useState({
     name: 'Réseau principal',
-    network_cidr: '192.168.1.0/24',
-    gateway: '192.168.1.1',
-    dns_servers: ['8.8.8.8', '1.1.1.1'],
+    network_cidr: '',
+    gateway: '',
+    dns_servers: [],
     ssh_username: '',
     ssh_password: '',
     ssh_port: 22,
-    snmp_community: 'public',
+    snmp_community: '',
     snmp_version: '2c',
     telnet_username: '',
     telnet_password: '',
@@ -67,12 +71,18 @@ const NetworkConfig = () => {
   const handleSave = async () => {
     setLoading(true);
     setMessage(null);
+    const configPayload = {
+      ...formData,
+      ssh_password: formData.ssh_password || undefined,
+      telnet_password: formData.telnet_password || undefined,
+      snmp_community: formData.snmp_community || undefined,
+    };
     try {
       if (editingId) {
-        await api.put(`/api/v1/config/${editingId}`, formData);
+        await api.put(`/api/v1/config/${editingId}`, configPayload);
         setMessage({ type: 'success', text: 'Configuration mise à jour' });
       } else {
-        await api.post('/api/v1/config/', formData);
+        await api.post('/api/v1/config/', configPayload);
         setMessage({ type: 'success', text: 'Configuration créée' });
       }
       await loadConfigs();
@@ -122,7 +132,7 @@ const NetworkConfig = () => {
       ssh_username: config.ssh_username || '',
       ssh_password: '',
       ssh_port: config.ssh_port || 22,
-      snmp_community: config.snmp_community || 'public',
+      snmp_community: '',
       snmp_version: config.snmp_version || '2c',
       telnet_username: config.telnet_username || '',
       telnet_password: '',
@@ -169,14 +179,14 @@ const NetworkConfig = () => {
             Configurez les paramètres pour permettre au LLM de contrôler le réseau
           </p>
         </div>
-        <button
+        {canOperate && <button
           onClick={handleStartControl}
           disabled={starting || !activeConfig}
           className="btn-primary flex items-center gap-2"
         >
           {starting ? <Loader2 size={18} className="animate-spin" /> : <Play size={18} />}
           {starting ? 'Démarrage...' : 'Démarrer le contrôle'}
-        </button>
+        </button>}
       </div>
 
       {/* Message */}
@@ -235,6 +245,7 @@ const NetworkConfig = () => {
           <h2 className="text-lg font-semibold text-white mb-4">
             {editingId ? 'Modifier la configuration' : 'Nouvelle configuration'}
           </h2>
+          {!canEdit && <p className="text-light-400 text-sm mb-4">Mode lecture seule : seuls les administrateurs peuvent modifier la configuration.</p>}
           
           <div className="space-y-4">
             {/* Informations principales */}
@@ -245,6 +256,7 @@ const NetworkConfig = () => {
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
+                disabled={!canEdit}
                 className="input-orange w-full"
                 placeholder="Réseau principal"
               />
@@ -259,6 +271,7 @@ const NetworkConfig = () => {
                 name="network_cidr"
                 value={formData.network_cidr}
                 onChange={handleChange}
+                disabled={!canEdit}
                 className="input-orange w-full"
                 placeholder="192.168.1.0/24"
               />
@@ -274,6 +287,7 @@ const NetworkConfig = () => {
                 name="gateway"
                 value={formData.gateway}
                 onChange={handleChange}
+                disabled={!canEdit}
                 className="input-orange w-full"
                 placeholder="192.168.1.1"
               />
@@ -288,6 +302,7 @@ const NetworkConfig = () => {
                   ...prev,
                   dns_servers: e.target.value.split(',').map(s => s.trim()).filter(Boolean)
                 }))}
+                disabled={!canEdit}
                 className="input-orange w-full"
                 placeholder="8.8.8.8, 1.1.1.1"
               />
@@ -302,6 +317,7 @@ const NetworkConfig = () => {
                   name="scan_interval"
                   value={formData.scan_interval}
                   onChange={handleChange}
+                  disabled={!canEdit}
                   className="input-orange w-full"
                   min="5"
                   max="3600"
@@ -317,6 +333,7 @@ const NetworkConfig = () => {
                   name="deep_scan"
                   checked={formData.deep_scan}
                   onChange={handleChange}
+                  disabled={!canEdit}
                   className="w-4 h-4 accent-orange-500"
                 />
                 Scan approfondi (traceroute)
@@ -327,6 +344,7 @@ const NetworkConfig = () => {
                   name="auto_discovery"
                   checked={formData.auto_discovery}
                   onChange={handleChange}
+                  disabled={!canEdit}
                   className="w-4 h-4 accent-orange-500"
                 />
                 Découverte automatique
@@ -337,6 +355,7 @@ const NetworkConfig = () => {
                   name="auto_monitoring"
                   checked={formData.auto_monitoring}
                   onChange={handleChange}
+                  disabled={!canEdit}
                   className="w-4 h-4 accent-orange-500"
                 />
                 Monitoring automatique
@@ -347,6 +366,7 @@ const NetworkConfig = () => {
                   name="llm_enabled"
                   checked={formData.llm_enabled}
                   onChange={handleChange}
+                  disabled={!canEdit}
                   className="w-4 h-4 accent-orange-500"
                 />
                 Analyse LLM activée
@@ -366,6 +386,7 @@ const NetworkConfig = () => {
                     name="ssh_username"
                     value={formData.ssh_username}
                     onChange={handleChange}
+                    disabled={!canEdit}
                     className="input-orange w-full"
                     placeholder="admin"
                   />
@@ -377,6 +398,7 @@ const NetworkConfig = () => {
                     name="ssh_password"
                     value={formData.ssh_password}
                     onChange={handleChange}
+                    disabled={!canEdit}
                     className="input-orange w-full"
                     placeholder="••••••••"
                   />
@@ -388,8 +410,9 @@ const NetworkConfig = () => {
                     name="snmp_community"
                     value={formData.snmp_community}
                     onChange={handleChange}
+                    disabled={!canEdit}
                     className="input-orange w-full"
-                    placeholder="public"
+                    placeholder="Laissez vide pour conserver la valeur existante"
                   />
                 </div>
               </div>
@@ -397,35 +420,35 @@ const NetworkConfig = () => {
 
             {/* Boutons */}
             <div className="flex gap-3">
-              <button
+              {canEdit && <button
                 onClick={handleSave}
                 disabled={loading}
                 className="btn-primary flex-1 flex items-center justify-center gap-2"
               >
                 {loading ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
                 {editingId ? 'Mettre à jour' : 'Enregistrer'}
-              </button>
-              <button
+              </button>}
+              {canOperate && <button
                 onClick={handleTest}
                 disabled={testing}
                 className="btn-secondary flex items-center gap-2"
               >
                 {testing ? <Loader2 size={18} className="animate-spin" /> : <TestTube size={18} />}
                 Tester
-              </button>
+              </button>}
               {editingId && (
                 <button
                   onClick={() => {
                     setEditingId(null);
                     setFormData({
                       name: 'Réseau principal',
-                      network_cidr: '192.168.1.0/24',
-                      gateway: '192.168.1.1',
-                      dns_servers: ['8.8.8.8', '1.1.1.1'],
+                      network_cidr: '',
+                      gateway: '',
+                      dns_servers: [],
                       ssh_username: '',
                       ssh_password: '',
                       ssh_port: 22,
-                      snmp_community: 'public',
+                      snmp_community: '',
                       snmp_version: '2c',
                       telnet_username: '',
                       telnet_password: '',
@@ -584,7 +607,7 @@ const NetworkConfig = () => {
                         )}
                       </div>
                       <div className="flex gap-1">
-                        {!config.is_active && (
+                        {canEdit && !config.is_active && (
                           <button
                             onClick={() => handleActivate(config.id)}
                             className="p-1.5 rounded hover:bg-dark-100 text-light-400 hover:text-green-500 transition-all"
@@ -593,20 +616,20 @@ const NetworkConfig = () => {
                             <Play size={14} />
                           </button>
                         )}
-                        <button
+                        {canEdit && <button
                           onClick={() => handleEdit(config)}
                           className="p-1.5 rounded hover:bg-dark-100 text-light-400 hover:text-orange-500 transition-all"
                           title="Modifier"
                         >
                           <Edit size={14} />
-                        </button>
-                        <button
+                        </button>}
+                        {canEdit && <button
                           onClick={() => handleDelete(config.id)}
                           className="p-1.5 rounded hover:bg-dark-100 text-light-400 hover:text-red-500 transition-all"
                           title="Supprimer"
                         >
                           <Trash2 size={14} />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   </div>

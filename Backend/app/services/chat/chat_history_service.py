@@ -50,21 +50,31 @@ class ChatHistoryService:
             logger.error(f"❌ Erreur création session: {e}")
             raise
     
-    def get_session(self, session_id: str) -> Optional[ChatSession]:
+    def get_session(
+        self, session_id: str, user_id: str = None
+    ) -> Optional[ChatSession]:
         """Récupère une session par son ID"""
         try:
-            return self.db.query(ChatSession).filter(
+            query = self.db.query(ChatSession).filter(
                 ChatSession.session_id == session_id
-            ).first()
+            )
+            if user_id is not None:
+                query = query.filter(ChatSession.user_id == user_id)
+            return query.first()
         except Exception as e:
             logger.error(f"❌ Erreur récupération session: {e}")
             return None
     
-    def get_all_sessions(self, limit: int = 50, offset: int = 0, active_only: bool = False) -> List[ChatSession]:
+    def get_all_sessions(
+        self, limit: int = 50, offset: int = 0,
+        active_only: bool = False, user_id: str = None
+    ) -> List[ChatSession]:
         """Récupère toutes les sessions"""
         try:
             query = self.db.query(ChatSession)
             
+            if user_id is not None:
+                query = query.filter(ChatSession.user_id == user_id)
             if active_only:
                 query = query.filter(ChatSession.is_active == True)
             
@@ -73,10 +83,12 @@ class ChatHistoryService:
             logger.error(f"❌ Erreur récupération sessions: {e}")
             return []
     
-    def update_session(self, session_id: str, **kwargs) -> Optional[ChatSession]:
+    def update_session(
+        self, session_id: str, user_id: str = None, **kwargs
+    ) -> Optional[ChatSession]:
         """Met à jour une session"""
         try:
-            session = self.get_session(session_id)
+            session = self.get_session(session_id, user_id)
             if not session:
                 return None
             
@@ -92,10 +104,10 @@ class ChatHistoryService:
             logger.error(f"❌ Erreur mise à jour session: {e}")
             raise
     
-    def delete_session(self, session_id: str) -> bool:
+    def delete_session(self, session_id: str, user_id: str = None) -> bool:
         """Supprime une session et ses messages"""
         try:
-            session = self.get_session(session_id)
+            session = self.get_session(session_id, user_id)
             if not session:
                 return False
             
@@ -117,6 +129,7 @@ class ChatHistoryService:
         session_id: str,
         role: str,
         content: str,
+        user_id: str = None,
         model: str = None,
         tokens: int = None,
         latency_ms: float = None,
@@ -125,7 +138,7 @@ class ChatHistoryService:
     ) -> Optional[ChatMessage]:
         """Ajoute un message à une session"""
         try:
-            session = self.get_session(session_id)
+            session = self.get_session(session_id, user_id)
             if not session:
                 logger.error(f"Session non trouvée: {session_id}")
                 return None
@@ -166,11 +179,12 @@ class ChatHistoryService:
         self,
         session_id: str,
         limit: int = 100,
-        offset: int = 0
+        offset: int = 0,
+        user_id: str = None,
     ) -> List[ChatMessage]:
         """Récupère les messages d'une session"""
         try:
-            session = self.get_session(session_id)
+            session = self.get_session(session_id, user_id)
             if not session:
                 return []
             
@@ -181,10 +195,14 @@ class ChatHistoryService:
             logger.error(f"❌ Erreur récupération messages: {e}")
             return []
     
-    def get_conversation(self, session_id: str, limit: int = 20) -> List[Dict]:
+    def get_conversation(
+        self, session_id: str, limit: int = 20, user_id: str = None
+    ) -> List[Dict]:
         """Récupère la conversation formatée pour le LLM"""
         try:
-            messages = self.get_messages(session_id, limit=limit)
+            messages = self.get_messages(
+                session_id, limit=limit, user_id=user_id
+            )
             return [
                 {
                     "role": msg.role,
@@ -196,12 +214,17 @@ class ChatHistoryService:
             logger.error(f"❌ Erreur récupération conversation: {e}")
             return []
     
-    def delete_message(self, message_id: str) -> bool:
+    def delete_message(self, message_id: str, user_id: str = None) -> bool:
         """Supprime un message"""
         try:
-            message = self.db.query(ChatMessage).filter(
+            query = self.db.query(ChatMessage).filter(
                 ChatMessage.id == message_id
-            ).first()
+            )
+            if user_id is not None:
+                query = query.join(ChatSession).filter(
+                    ChatSession.user_id == user_id
+                )
+            message = query.first()
             
             if not message:
                 return False
@@ -219,10 +242,10 @@ class ChatHistoryService:
             logger.error(f"❌ Erreur suppression message: {e}")
             raise
     
-    def clear_session(self, session_id: str) -> bool:
+    def clear_session(self, session_id: str, user_id: str = None) -> bool:
         """Efface tous les messages d'une session"""
         try:
-            session = self.get_session(session_id)
+            session = self.get_session(session_id, user_id)
             if not session:
                 return False
             
@@ -244,24 +267,37 @@ class ChatHistoryService:
     # STATISTIQUES
     # ============================================================
     
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self, user_id: str = None) -> Dict[str, Any]:
         """Récupère les statistiques de chat"""
         try:
-            total_sessions = self.db.query(ChatSession).count()
-            total_messages = self.db.query(ChatMessage).count()
+            sessions_query = self.db.query(ChatSession)
+            if user_id is not None:
+                sessions_query = sessions_query.filter(
+                    ChatSession.user_id == user_id
+                )
+            session_ids = sessions_query.with_entities(ChatSession.id).subquery()
+            total_sessions = sessions_query.count()
+            total_messages = self.db.query(ChatMessage).filter(
+                ChatMessage.session_id.in_(session_ids)
+            ).count()
             
             # Messages par rôle
             user_messages = self.db.query(ChatMessage).filter(
+                ChatMessage.session_id.in_(session_ids),
                 ChatMessage.role == "user"
             ).count()
             assistant_messages = self.db.query(ChatMessage).filter(
+                ChatMessage.session_id.in_(session_ids),
                 ChatMessage.role == "assistant"
             ).count()
             
             # Sessions récentes
-            recent_sessions = self.db.query(ChatSession).filter(
+            recent_query = self.db.query(ChatSession).filter(
                 ChatSession.last_message_at >= datetime.now() - timedelta(days=7)
-            ).count()
+            )
+            if user_id is not None:
+                recent_query = recent_query.filter(ChatSession.user_id == user_id)
+            recent_sessions = recent_query.count()
             
             return {
                 "total_sessions": total_sessions,
@@ -275,15 +311,18 @@ class ChatHistoryService:
             logger.error(f"❌ Erreur stats: {e}")
             return {}
     
-    def cleanup_old_sessions(self, days: int = 30) -> int:
+    def cleanup_old_sessions(self, days: int = 30, user_id: str = None) -> int:
         """Supprime les sessions anciennes"""
         try:
             cutoff = datetime.now() - timedelta(days=days)
             
-            old_sessions = self.db.query(ChatSession).filter(
+            query = self.db.query(ChatSession).filter(
                 ChatSession.last_message_at < cutoff,
                 ChatSession.is_active == False
-            ).all()
+            )
+            if user_id is not None:
+                query = query.filter(ChatSession.user_id == user_id)
+            old_sessions = query.all()
             
             count = len(old_sessions)
             for session in old_sessions:

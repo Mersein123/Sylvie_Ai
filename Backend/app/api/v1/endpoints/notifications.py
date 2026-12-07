@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from typing import List, Optional
 from pydantic import BaseModel, EmailStr
 from datetime import datetime
@@ -6,6 +6,7 @@ from datetime import datetime
 from app.services.notifications.email_service import EmailService
 from app.services.notifications.alert_manager import AlertManager
 from app.core.config import settings
+from app.core.security import require_roles
 
 router = APIRouter()
 
@@ -18,7 +19,7 @@ class AlertTestRequest(BaseModel):
     device_ip: str = "192.168.1.100"
     device_name: str = "test-device"
 
-@router.post("/test")
+@router.post("/test", dependencies=[Depends(require_roles("admin"))])
 async def test_email_notification(request: EmailTestRequest):
     """Envoie un email de test"""
     service = EmailService()
@@ -35,7 +36,7 @@ async def test_email_notification(request: EmailTestRequest):
             detail="Échec de l'envoi. Vérifiez la configuration SMTP."
         )
 
-@router.get("/config")
+@router.get("/config", dependencies=[Depends(require_roles("admin"))])
 async def get_email_config():
     """Récupère la configuration email"""
     return {
@@ -50,7 +51,7 @@ async def get_email_config():
         "cooldown_minutes": settings.ALERT_EMAIL_COOLDOWN_MINUTES
     }
 
-@router.post("/alert/test")
+@router.post("/alert/test", dependencies=[Depends(require_roles("admin", "operator"))])
 async def test_alert_notification(request: AlertTestRequest):
     """Teste l'envoi d'une alerte"""
     manager = AlertManager()
@@ -78,7 +79,7 @@ async def get_notification_stats():
     manager = AlertManager()
     return manager.get_alert_stats()
 
-@router.post("/cooldown/clear")
+@router.post("/cooldown/clear", dependencies=[Depends(require_roles("admin", "operator"))])
 async def clear_cooldown(device_ip: Optional[str] = None):
     """Efface le cooldown des notifications"""
     manager = AlertManager()

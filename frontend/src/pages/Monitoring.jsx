@@ -4,8 +4,11 @@ import {
   AlertTriangle, CheckCircle, Clock, Zap, Eye
 } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 
 const Monitoring = () => {
+  const { user } = useAuth();
+  const canOperate = user?.role === 'admin' || user?.role === 'operator';
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
@@ -30,7 +33,7 @@ const Monitoring = () => {
     try {
       const response = await api.get('/api/v1/monitoring/status');
       setStatus(response.data);
-      setIsRunning(true);
+      setIsRunning(Boolean(response.data.is_running));
     } catch (error) {
       console.error('Erreur:', error);
       setIsRunning(false);
@@ -108,7 +111,7 @@ const Monitoring = () => {
           <h1 className="text-2xl font-bold text-white">Monitoring réseau</h1>
           <p className="text-light-400 text-sm mt-1">Surveillance en temps réel de votre réseau</p>
         </div>
-        <div className="flex gap-2">
+        {canOperate && <div className="flex gap-2">
           {!isRunning ? (
             <button
               onClick={startMonitoring}
@@ -136,7 +139,7 @@ const Monitoring = () => {
             <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
             Redécouvrir
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Statut du monitoring */}

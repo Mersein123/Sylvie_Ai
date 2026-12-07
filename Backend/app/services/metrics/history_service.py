@@ -196,7 +196,7 @@ class HistoryService:
             return query.order_by(desc(AlertHistory.created_at)).offset(offset).limit(limit).all()
         except Exception as e:
             logger.error(f"❌ Erreur récupération alertes: {e}")
-            return []
+            raise
     
     def resolve_alert(self, alert_id: str, resolved_by: str = "admin") -> Optional[AlertHistory]:
         """Marque une alerte comme résolue"""

@@ -1,5 +1,4 @@
 import chromadb
-from chromadb.config import Settings
 from typing import List, Dict, Any, Optional
 import uuid
 from loguru import logger
@@ -7,21 +6,17 @@ from app.core.config import settings
 
 class VectorStore:
     def __init__(self):
-        self.client = chromadb.Client(Settings(
-            chroma_db_impl="duckdb+parquet",
-            persist_directory=settings.CHROMA_PERSIST_DIR
-        ))
+        self.client = chromadb.PersistentClient(
+            path=settings.CHROMA_PERSIST_DIR
+        )
         self.collection_name = settings.CHROMA_COLLECTION_NAME
         self.collection = self._get_or_create_collection()
     
     def _get_or_create_collection(self):
-        try:
-            return self.client.get_collection(self.collection_name)
-        except Exception:
-            return self.client.create_collection(
-                name=self.collection_name,
-                metadata={"hnsw:space": "cosine"}
-            )
+        return self.client.get_or_create_collection(
+            name=self.collection_name,
+            metadata={"hnsw:space": "cosine"}
+        )
     
     def add_documents(
         self,

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
 import httpx
@@ -7,12 +7,14 @@ import time
 from datetime import datetime
 
 from app.services.chat.chat_history_service import ChatHistoryService
+from app.core.config import settings
+from app.core.security import require_roles
+from app.models.auth import AppUser
 
 router = APIRouter()
 
-# Configuration Ollama
-OLLAMA_URL = "http://localhost:11434/api/chat"
-OLLAMA_MODEL = "llama3.2:1b"
+OLLAMA_URL = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/chat"
+OLLAMA_MODEL = settings.OLLAMA_MODEL
 
 
 class ChatRequest(BaseModel):
@@ -51,18 +53,23 @@ def clean_response(text: str) -> str:
 
 
 @router.post("/", response_model=ChatResponse)
-async def chat(request: ChatRequest):
+async def chat(
+    request: ChatRequest,
+    user: AppUser = Depends(require_roles("admin", "operator", "viewer")),
+):
     """Endpoint de chat avec Ollama et historique"""
     history_service = ChatHistoryService()
     
     try:
         # 1. Créer ou récupérer la session
         if request.session_id:
-            session = history_service.get_session(request.session_id)
+            session = history_service.get_session(
+                request.session_id, str(user.id)
+            )
             if not session:
-                session = history_service.create_session()
+                session = history_service.create_session(user_id=str(user.id))
         else:
-            session = history_service.create_session()
+            session = history_service.create_session(user_id=str(user.id))
         
         session_id = session.session_id
         
@@ -70,11 +77,14 @@ async def chat(request: ChatRequest):
         history_service.add_message(
             session_id=session_id,
             role="user",
-            content=request.message
+            content=request.message,
+            user_id=str(user.id),
         )
         
         # 3. Récupérer l'historique de la conversation
-        conversation = history_service.get_conversation(session_id, limit=10)
+        conversation = history_service.get_conversation(
+            session_id, limit=10, user_id=str(user.id)
+        )
         
         # 4. Construire les messages pour Ollama
         messages = [
@@ -127,6 +137,7 @@ async def chat(request: ChatRequest):
                         session_id=session_id,
                         role="assistant",
                         content=cleaned_content,
+                        user_id=str(user.id),
                         model=OLLAMA_MODEL,
                         latency_ms=latency_ms,
                         confidence=0.95
@@ -140,30 +151,17 @@ async def chat(request: ChatRequest):
                         timestamp=datetime.now().isoformat()
                     )
             
-            # Fallback si Ollama échoue
-            fallback_response = f"Message reçu: {request.message}"
-            history_service.add_message(
-                session_id=session_id,
-                role="assistant",
-                content=fallback_response,
-                model="fallback"
+            raise HTTPException(
+                status_code=502,
+                detail="Le service de génération n'a pas fourni de réponse valide.",
             )
             
-            return ChatResponse(
-                response=fallback_response,
-                session_id=session_id,
-                model="fallback",
-                confidence=0.5,
-                timestamp=datetime.now().isoformat()
-            )
-            
+    except HTTPException:
+        raise
     except httpx.TimeoutException:
-        return ChatResponse(
-            response="Le modèle met trop de temps à répondre.",
-            session_id=request.session_id or "error",
-            model=OLLAMA_MODEL,
-            confidence=0.0,
-            timestamp=datetime.now().isoformat()
+        raise HTTPException(
+            status_code=504,
+            detail="Le service de génération a dépassé le délai autorisé.",
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

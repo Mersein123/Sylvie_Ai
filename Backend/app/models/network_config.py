@@ -1,6 +1,7 @@
-from sqlalchemy import Column, String, Integer, Float, DateTime, JSON, Boolean, Text
+from sqlalchemy import Column, String, Integer, DateTime, JSON, Boolean, Text
+from sqlalchemy.orm import validates
 from .base import BaseModel
-from datetime import datetime
+from app.core.credentials import encrypt_secret
 
 class NetworkConfig(BaseModel):
     """Configuration réseau de l'admin"""
@@ -15,14 +16,14 @@ class NetworkConfig(BaseModel):
     
     # Credentials
     ssh_username = Column(String(100), nullable=True)
-    ssh_password = Column(String(255), nullable=True)
+    ssh_password = Column(Text, nullable=True)
     ssh_port = Column(Integer, default=22)
     
-    snmp_community = Column(String(100), default="public")
+    snmp_community = Column(Text, nullable=True)
     snmp_version = Column(String(10), default="2c")
     
     telnet_username = Column(String(100), nullable=True)
-    telnet_password = Column(String(255), nullable=True)
+    telnet_password = Column(Text, nullable=True)
     telnet_port = Column(Integer, default=23)
     
     # Options de scan
@@ -43,6 +44,10 @@ class NetworkConfig(BaseModel):
     # Informations LLM
     llm_enabled = Column(Boolean, default=True)
     llm_context = Column(Text, nullable=True)  # Contexte additionnel pour le LLM
+
+    @validates("ssh_password", "telnet_password", "snmp_community")
+    def encrypt_credentials(self, key, value):
+        return encrypt_secret(value)
     
     def to_dict(self):
         return {
@@ -54,7 +59,7 @@ class NetworkConfig(BaseModel):
             "vlan_id": self.vlan_id,
             "ssh_username": self.ssh_username,
             "ssh_port": self.ssh_port,
-            "snmp_community": self.snmp_community,
+            "snmp_community_set": bool(self.snmp_community),
             "snmp_version": self.snmp_version,
             "telnet_username": self.telnet_username,
             "telnet_port": self.telnet_port,

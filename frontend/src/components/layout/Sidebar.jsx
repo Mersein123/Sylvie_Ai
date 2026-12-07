@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { Map } from 'lucide-react';
 import { Settings } from 'lucide-react';
 import { History } from 'lucide-react';
+import { useAuth } from '../../auth/AuthContext';
 
 
 import { 
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 
 const Sidebar = ({ open, setOpen }) => {
+  const { user } = useAuth();
   const menuItems = [
     { path: '/', icon: LayoutDashboard, label: 'Dashboard' },
     { path: '/devices', icon: Server, label: 'Appareils' },
@@ -29,9 +31,9 @@ const Sidebar = ({ open, setOpen }) => {
     { path: '/topology', icon: Map, label: 'Topologie' },
     { path: '/config', icon: Settings, label: 'Configuration' },
     { path: '/chat-history', icon: History, label: 'Historique' },
-
-
-
+    ...(user?.role === 'admin'
+      ? [{ path: '/users', icon: Settings, label: 'Utilisateurs' }]
+      : []),
   ];
 
   return (

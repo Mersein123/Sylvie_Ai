@@ -1,64 +1,57 @@
-from fastapi import APIRouter, HTTPException
-from typing import Optional, List
-from datetime import datetime
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from typing import Optional
+from uuid import UUID
+
+from app.services.metrics.history_service import HistoryService
+from app.core.security import require_roles
 
 router = APIRouter()
-
-class AlertResponse(BaseModel):
-    id: int
-    severity: str
-    message: str
-    timestamp: str
-    resolved: bool
-    device: Optional[str] = None
-    device_id: Optional[str] = None
-    details: Optional[str] = None
 
 @router.get("/")
 async def get_alerts(resolved: Optional[bool] = None):
     """Récupère toutes les alertes"""
-    # Données de test
-    alerts = [
-        {
-            "id": 1,
-            "severity": "critical",
-            "message": "Switch Core 01 hors ligne",
-            "timestamp": datetime.now().isoformat(),
-            "resolved": False,
-            "device": "switch-core-01",
-            "details": "Aucune réponse aux requêtes ICMP depuis 5 minutes"
-        },
-        {
-            "id": 2,
-            "severity": "warning",
-            "message": "CPU élevée sur le Firewall (85%)",
-            "timestamp": datetime.now().isoformat(),
-            "resolved": False,
-            "device": "firewall-paloalto",
-            "details": "Le CPU dépasse le seuil de 80% depuis 10 minutes"
-        },
-        {
-            "id": 3,
-            "severity": "info",
-            "message": "Mise à jour firmware disponible",
-            "timestamp": datetime.now().isoformat(),
-            "resolved": True,
-            "device": "router-edge-01",
-            "details": "Nouvelle version 7.13 disponible"
+    history = HistoryService()
+    try:
+        alerts = history.get_alerts(resolved=resolved, limit=100)
+        return {
+            "alerts": [
+                {
+                    "id": str(alert.id),
+                    "severity": alert.severity,
+                    "message": alert.message,
+                    "timestamp": alert.created_at.isoformat() if alert.created_at else None,
+                    "resolved": alert.resolved,
+                    "device": alert.device_hostname or alert.device_ip,
+                    "device_id": alert.device_ip,
+                    "details": alert.details,
+                }
+                for alert in alerts
+            ]
         }
-    ]
-    
-    if resolved is not None:
-        alerts = [a for a in alerts if a["resolved"] == resolved]
-    
-    return {"alerts": alerts}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Impossible de récupérer les alertes") from e
+    finally:
+        history.close()
 
-@router.post("/resolve/{alert_id}")
-async def resolve_alert(alert_id: int):
+@router.post(
+    "/resolve/{alert_id}",
+    dependencies=[Depends(require_roles("admin", "operator"))],
+)
+async def resolve_alert(alert_id: UUID):
     """Marque une alerte comme résolue"""
-    return {
-        "status": "success",
-        "message": f"Alerte {alert_id} résolue",
-        "resolved_at": datetime.now().isoformat()
-    }
+    history = HistoryService()
+    try:
+        alert = history.resolve_alert(str(alert_id), resolved_by="user")
+        if not alert:
+            raise HTTPException(status_code=404, detail="Alerte non trouvée")
+        return {
+            "status": "success",
+            "message": f"Alerte {alert_id} résolue",
+            "resolved_at": alert.resolved_at.isoformat() if alert.resolved_at else None,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Impossible de résoudre l'alerte") from e
+    finally:
+        history.close()

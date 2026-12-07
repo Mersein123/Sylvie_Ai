@@ -1,6 +1,6 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from typing import Dict, Any, Optional, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
 import subprocess
 import platform
@@ -9,52 +9,50 @@ import asyncio
 import socket
 import ping3
 from ping3 import ping
+from app.core.security import require_roles
+from app.core.network_scope import validate_authorized_target
 
 router = APIRouter()
 
 class PingRequest(BaseModel):
-    target: str
-    count: int = 4
-    timeout: int = 3
+    target: str = Field(min_length=1, max_length=253)
+    count: int = Field(default=4, ge=1, le=10)
+    timeout: int = Field(default=3, ge=1, le=10)
 
 class TracerouteRequest(BaseModel):
-    target: str
-    max_hops: int = 30
+    target: str = Field(min_length=1, max_length=253)
+    max_hops: int = Field(default=30, ge=1, le=30)
 
 class PortScanRequest(BaseModel):
-    target: str
-    ports: List[int] = [22, 80, 443, 3306, 5432, 8080]
-    timeout: int = 2
+    target: str = Field(min_length=1, max_length=253)
+    ports: List[int] = Field(
+        default_factory=lambda: [22, 80, 443, 3306, 5432, 8080],
+        min_length=1,
+        max_length=100,
+    )
+    timeout: int = Field(default=2, ge=1, le=10)
+
+    @field_validator("ports")
+    @classmethod
+    def validate_ports(cls, ports: List[int]) -> List[int]:
+        if any(port < 1 or port > 65535 for port in ports):
+            raise ValueError("Les ports doivent être compris entre 1 et 65535")
+        if len(ports) != len(set(ports)):
+            raise ValueError("La liste des ports ne doit pas contenir de doublons")
+        return ports
 
 class DNSLookupRequest(BaseModel):
-    hostname: str
+    hostname: str = Field(min_length=1, max_length=253)
 
 @router.get("/")
 async def get_diagnostics():
     """Récupère l'historique des diagnostics"""
-    return {
-        "diagnostics": [
-            {
-                "id": 1,
-                "type": "ping",
-                "target": "8.8.8.8",
-                "status": "success",
-                "timestamp": datetime.now().isoformat(),
-                "result": {"rtt_avg": 15.2, "packet_loss": 0}
-            },
-            {
-                "id": 2,
-                "type": "traceroute",
-                "target": "google.com",
-                "status": "success",
-                "timestamp": datetime.now().isoformat()
-            }
-        ]
-    }
+    return {"diagnostics": []}
 
-@router.post("/ping")
+@router.post("/ping", dependencies=[Depends(require_roles("admin", "operator"))])
 async def run_ping(request: PingRequest):
     """Exécute un ping vers une cible"""
+    target = validate_authorized_target(request.target)
     try:
         results = []
         packet_loss = 0
@@ -62,7 +60,7 @@ async def run_ping(request: PingRequest):
         
         for i in range(request.count):
             try:
-                rtt = ping(request.target, timeout=request.timeout)
+                rtt = ping(target, timeout=request.timeout)
                 if rtt is not None:
                     rtt_ms = rtt * 1000  # Convertir en ms
                     rtts.append(rtt_ms)
@@ -98,7 +96,7 @@ async def run_ping(request: PingRequest):
         success_rate = ((request.count - packet_loss) / request.count) * 100
         
         return {
-            "target": request.target,
+            "target": target,
             "count": request.count,
             "timeout": request.timeout,
             "success_rate": round(success_rate, 2),
@@ -114,17 +112,18 @@ async def run_ping(request: PingRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erreur ping: {str(e)}")
 
-@router.post("/traceroute")
+@router.post("/traceroute", dependencies=[Depends(require_roles("admin", "operator"))])
 async def run_traceroute(request: TracerouteRequest):
     """Exécute un traceroute vers une cible"""
+    target = validate_authorized_target(request.target)
     try:
         # Déterminer la commande selon l'OS
         is_windows = platform.system().lower() == "windows"
         
         if is_windows:
-            cmd = ["tracert", "-d", "-h", str(request.max_hops), request.target]
+            cmd = ["tracert", "-d", "-h", str(request.max_hops), target]
         else:
-            cmd = ["traceroute", "-n", "-m", str(request.max_hops), request.target]
+            cmd = ["traceroute", "-n", "-m", str(request.max_hops), target]
         
         # Exécuter la commande
         process = await asyncio.create_subprocess_exec(
@@ -136,7 +135,7 @@ async def run_traceroute(request: TracerouteRequest):
         
         if process.returncode != 0:
             return {
-                "target": request.target,
+                "target": target,
                 "status": "error",
                 "error": stderr.decode('utf-8', errors='ignore'),
                 "timestamp": datetime.now().isoformat()
@@ -203,7 +202,7 @@ async def run_traceroute(request: TracerouteRequest):
                         })
         
         return {
-            "target": request.target,
+            "target": target,
             "status": "success",
             "hops": hops,
             "total_hops": len(hops),
@@ -212,9 +211,10 @@ async def run_traceroute(request: TracerouteRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erreur traceroute: {str(e)}")
 
-@router.post("/portscan")
+@router.post("/portscan", dependencies=[Depends(require_roles("admin", "operator"))])
 async def run_port_scan(request: PortScanRequest):
     """Scanne les ports d'une cible"""
+    target = validate_authorized_target(request.target)
     try:
         results = []
         
@@ -223,7 +223,7 @@ async def run_port_scan(request: PortScanRequest):
                 # Créer une connexion socket
                 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 sock.settimeout(request.timeout)
-                result = sock.connect_ex((request.target, port))
+                result = sock.connect_ex((target, port))
                 sock.close()
                 
                 # Déterminer le service
@@ -265,7 +265,7 @@ async def run_port_scan(request: PortScanRequest):
         open_ports = [r for r in results if r["state"] == "open"]
         
         return {
-            "target": request.target,
+            "target": target,
             "ports_scanned": len(request.ports),
             "open_ports": len(open_ports),
             "results": results,
@@ -274,7 +274,7 @@ async def run_port_scan(request: PortScanRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erreur scan de ports: {str(e)}")
 
-@router.post("/dns")
+@router.post("/dns", dependencies=[Depends(require_roles("admin", "operator"))])
 async def run_dns_lookup(request: DNSLookupRequest):
     """Effectue une résolution DNS"""
     try:

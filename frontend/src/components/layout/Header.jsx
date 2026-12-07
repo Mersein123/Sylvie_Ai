@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Menu, Bell, User, Search, Moon, Sun, LogOut, Settings } from 'lucide-react';
+import { useAuth } from '../../auth/AuthContext';
 
 const Header = ({ sidebarOpen, setSidebarOpen }) => {
+  const { user, logout } = useAuth();
   const [darkMode, setDarkMode] = useState(true);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   return (
     <header className="h-16 bg-dark-200 border-b border-dark-100 flex items-center justify-between px-6 sticky top-0 z-40">
@@ -43,9 +46,9 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
             className="flex items-center gap-2 pl-3 border-l border-dark-100 hover:bg-dark-300 rounded-lg p-1.5 transition-all"
           >
             <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white font-semibold text-sm">
-              A
+              {(user?.email || 'U').charAt(0).toUpperCase()}
             </div>
-            <span className="text-sm font-medium text-white hidden sm:block">Admin</span>
+            <span className="text-sm font-medium text-white hidden sm:block">{user?.email}</span>
           </button>
 
           {showDropdown && (
@@ -59,10 +62,20 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                 Paramètres
               </button>
               <hr className="border-dark-100 my-1" />
-              <button className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-500 hover:bg-dark-300 transition-all">
+              <button
+                onClick={async () => {
+                  try {
+                    await logout();
+                  } catch {
+                    setLogoutError('Session locale terminée; la révocation serveur a échoué.');
+                  }
+                }}
+                className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-500 hover:bg-dark-300 transition-all"
+              >
                 <LogOut size={16} />
                 Déconnexion
               </button>
+              {logoutError && <p role="alert" className="px-4 py-2 text-xs text-red-400">{logoutError}</p>}
             </div>
           )}
         </div>

@@ -3,8 +3,11 @@ import { Network, RefreshCw, Eye, List, GitBranch, BarChart3 } from 'lucide-reac
 import api from '../api/client';
 import TopologyGraph from '../components/topology/TopologyGraph';
 import DeviceDetector from '../components/topology/DeviceDetector';
+import { useAuth } from '../auth/AuthContext';
 
 const Topology = () => {
+  const { user } = useAuth();
+  const canOperate = user?.role === 'admin' || user?.role === 'operator';
   const [topology, setTopology] = useState(null);
   const [loading, setLoading] = useState(false);
   const [deepScan, setDeepScan] = useState(false);
@@ -74,7 +77,7 @@ const Topology = () => {
             Visualisation et détection automatique des équipements
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        {canOperate && <div className="flex flex-wrap gap-3">
           <label className="flex items-center gap-2 text-light-400 text-sm">
             <input
               type="checkbox"
@@ -92,7 +95,7 @@ const Topology = () => {
             {loading ? <RefreshCw size={18} className="animate-spin" /> : <Eye size={18} />}
             {loading ? 'Scan en cours...' : 'Découvrir'}
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Erreur */}
@@ -180,13 +183,13 @@ const Topology = () => {
           <p className="text-light-400 mb-4">
             Cliquez sur "Découvrir" pour scanner le réseau
           </p>
-          <button
+          {canOperate && <button
             onClick={discoverTopology}
             className="btn-primary inline-flex items-center gap-2"
           >
             <Eye size={18} />
             Lancer la découverte
-          </button>
+          </button>}
         </div>
       )}
 

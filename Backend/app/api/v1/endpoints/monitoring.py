@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
 from pydantic import BaseModel
@@ -8,6 +8,8 @@ import logging
 from app.services.network.monitor import NetworkMonitor
 from app.services.network.discovery import NetworkDiscovery
 from app.services.metrics.history_service import HistoryService
+from app.core.security import require_roles
+from app.core.network_scope import validate_authorized_cidr
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +43,15 @@ class MetricsResponse(BaseModel):
 # ENDPOINTS DE MONITORING
 # ============================================================
 
-@router.post("/start", response_model=StartMonitoringResponse)
+@router.post(
+    "/start",
+    response_model=StartMonitoringResponse,
+    dependencies=[Depends(require_roles("admin", "operator"))],
+)
 async def start_monitoring(network_cidr: Optional[str] = None):
     """Démarre la surveillance continue du réseau"""
     global monitoring_task
+    network_cidr = validate_authorized_cidr(network_cidr)
     
     if monitoring_task and not monitoring_task.done():
         return StartMonitoringResponse(
@@ -66,7 +73,7 @@ async def start_monitoring(network_cidr: Optional[str] = None):
         logger.error(f"❌ Erreur démarrage monitoring: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/stop")
+@router.post("/stop", dependencies=[Depends(require_roles("admin", "operator"))])
 async def stop_monitoring():
     """Arrête la surveillance continue du réseau"""
     global monitoring_task
@@ -102,10 +109,11 @@ async def get_monitoring_status():
         logger.error(f"❌ Erreur récupération statut: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/discover")
+@router.post("/discover", dependencies=[Depends(require_roles("admin", "operator"))])
 async def discover_network(network_cidr: Optional[str] = None):
     """Découvre le réseau une fois (scan unique)"""
     try:
+        network_cidr = validate_authorized_cidr(network_cidr)
         logger.info(f"🔍 Découverte du réseau: {network_cidr or 'auto-détecté'}")
         result = await discovery.discover_network(network_cidr)
         result["scan_type"] = "unique"
@@ -115,10 +123,11 @@ async def discover_network(network_cidr: Optional[str] = None):
         logger.error(f"❌ Erreur découverte réseau: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/rediscover")
+@router.post("/rediscover", dependencies=[Depends(require_roles("admin", "operator"))])
 async def rediscover_network(network_cidr: Optional[str] = None):
     """Redécouvre le réseau et ajoute les nouveaux appareils"""
     try:
+        network_cidr = validate_authorized_cidr(network_cidr)
         logger.info(f"🔄 Redécouverte du réseau: {network_cidr or 'auto-détecté'}")
         result = await monitor.rediscover_network(network_cidr)
         result["scan_type"] = "rediscover"
@@ -366,7 +375,10 @@ async def get_history_alerts(
     finally:
         history.close()
 
-@router.post("/history/cleanup")
+@router.post(
+    "/history/cleanup",
+    dependencies=[Depends(require_roles("admin", "operator"))],
+)
 async def cleanup_history(days: int = 30):
     """Nettoie l'historique (supprime les données anciennes)"""
     history = HistoryService()
