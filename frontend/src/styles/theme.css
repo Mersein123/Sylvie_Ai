@@ -1,0 +1,164 @@
+/* Variables de couleurs */
+:root {
+  --orange-primary: #FF6B00;
+  --orange-light: #FF8C00;
+  --orange-dark: #E55A00;
+  --orange-gradient: linear-gradient(135deg, #FF6B00, #FF8C00);
+  --black-primary: #1A1A1A;
+  --black-light: #2D2D2D;
+  --black-lighter: #3D3D3D;
+  --white-primary: #FFFFFF;
+  --gray-light: #B3B3B3;
+  --gray-medium: #808080;
+  --shadow-orange: 0 4px 20px rgba(255, 107, 0, 0.3);
+  --shadow-dark: 0 4px 20px rgba(0, 0, 0, 0.5);
+  --border-orange: 2px solid #FF6B00;
+}
+
+/* Reset et styles de base */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--black-primary);
+  color: var(--white-primary);
+  min-height: 100vh;
+}
+
+/* Scrollbar personnalisée */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--black-light);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--orange-primary);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--orange-light);
+}
+
+/* Boutons */
+.btn-primary {
+  background: var(--orange-gradient);
+  color: var(--white-primary);
+  border: none;
+  padding: 10px 24px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 14px;
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-orange);
+}
+
+.btn-secondary {
+  background: var(--black-light);
+  color: var(--white-primary);
+  border: var(--border-orange);
+  padding: 10px 24px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-secondary:hover {
+  background: var(--orange-primary);
+  transform: translateY(-2px);
+}
+
+/* Cards */
+.card {
+  background: var(--black-light);
+  border-radius: 12px;
+  padding: 20px;
+  border: 1px solid var(--black-lighter);
+  transition: all 0.3s ease;
+}
+
+.card:hover {
+  border-color: var(--orange-primary);
+  box-shadow: var(--shadow-orange);
+}
+
+/* Inputs */
+.input-orange {
+  background: var(--black-primary);
+  border: 1px solid var(--black-lighter);
+  color: var(--white-primary);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  width: 100%;
+  transition: all 0.3s ease;
+}
+
+.input-orange:focus {
+  outline: none;
+  border-color: var(--orange-primary);
+  box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.2);
+}
+
+/* Badges */
+.badge-orange {
+  background: var(--orange-primary);
+  color: var(--white-primary);
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.badge-success {
+  background: #00C853;
+  color: var(--white-primary);
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.badge-danger {
+  background: #D32F2F;
+  color: var(--white-primary);
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0.4); }
+  70% { box-shadow: 0 0 0 10px rgba(255, 107, 0, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.5s ease-out;
+}
+
+.animate-pulse-orange {
+  animation: pulse 2s infinite;
+}
